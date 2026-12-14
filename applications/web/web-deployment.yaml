@@ -1,0 +1,66 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: robotshop
+  labels:
+    app: web
+
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: web
+
+  template:
+    metadata:
+      labels:
+        app: web
+
+    spec:
+      containers:
+        - name: web
+          image: rushikesh6022/robotshop-web:1.0.0
+          imagePullPolicy: IfNotPresent
+
+          ports:
+            - containerPort: 8080
+              name: http
+
+          env:
+            - name: CATALOGUE_HOST
+              value: "catalogue"
+
+            - name: USER_HOST
+              value: "user"
+
+            - name: CART_HOST
+              value: "cart"
+
+            - name: SHIPPING_HOST
+              value: "shipping"
+
+          readinessProbe:
+            httpGet:
+              path: /nginx_status
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 5
+
+          livenessProbe:
+            httpGet:
+              path: /nginx_status
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 10
+
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+
