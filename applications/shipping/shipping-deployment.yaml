@@ -1,0 +1,60 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shipping
+  namespace: robotshop
+  labels:
+    app: shipping
+
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: shipping
+
+  template:
+    metadata:
+      labels:
+        app: shipping
+
+    spec:
+      containers:
+        - name: shipping
+          image: rushikesh6022/robotshop-shipping:1.0.0
+          imagePullPolicy: IfNotPresent
+
+          ports:
+            - containerPort: 8080
+              name: http
+
+          env:
+            - name: DB_HOST
+              value: "mysql"
+
+            - name: CART_ENDPOINT
+              value: "cart"
+
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 45
+            periodSeconds: 15
+
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "200m"
+            limits:
+              memory: "1Gi"
+              cpu: "1000m"
+
