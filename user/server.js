@@ -1,3 +1,4 @@
+
 const instana = require('@instana/collector');
 // init tracing
 // MUST be done before loading anything else!
@@ -26,9 +27,9 @@ const logger = pino({
     prettyPrint: false,
     useLevelLabels: true
 });
+
 const expLogger = expPino({
     logger: logger
-
 });
 
 const app = express();
@@ -49,8 +50,14 @@ app.use((req, res, next) => {
         "us-east1",
         "us-west1"
     ];
+
     let span = instana.currentSpan();
-    span.annotate('custom.sdk.tags.datacenter', dcs[Math.floor(Math.random() * dcs.length)]);
+    if (span) {
+        span.annotate(
+            'custom.sdk.tags.datacenter',
+            dcs[Math.floor(Math.random() * dcs.length)]
+        );
+    }
 
     next();
 });
@@ -68,9 +75,8 @@ app.get('/health', (req, res) => {
 
 // use REDIS INCR to track anonymous users
 app.get('/uniqueid', (req, res) => {
-    // get number from Redis
     redisClient.incr('anonymous-counter', (err, r) => {
-        if(!err) {
+        if (!err) {
             res.json({
                 uuid: 'anonymous-' + r
             });
@@ -83,30 +89,15 @@ app.get('/uniqueid', (req, res) => {
 
 // check user exists
 app.get('/check/:id', (req, res) => {
-    if(mongoConnected) {
-        usersCollection.findOne({name: req.params.id}).then((user) => {
-            if(user) {
+    if (mongoConnected) {
+        usersCollection.findOne({ name: req.params.id }).then((user) => {
+            if (user) {
                 res.send('OK');
             } else {
                 res.status(404).send('user not found');
             }
         }).catch((e) => {
             req.log.error(e);
-            res.send(500).send(e);
-        });
-    } else {
-        req.log.error('database not available');
-        res.status(500).send('database not available');
-    }
-});
-
-// return all users for debugging only
-app.get('/users', (req, res) => {
-    if(mongoConnected) {
-        usersCollection.find().toArray().then((users) => {
-            res.json(users);
-        }).catch((e) => {
-            req.log.error('ERROR', e);
             res.status(500).send(e);
         });
     } else {
@@ -115,33 +106,44 @@ app.get('/users', (req, res) => {
     }
 });
 
+// Login endpoint
 app.post('/login', (req, res) => {
-    req.log.info('login', req.body);
-    if(req.body.name === undefined || req.body.password === undefined) {
-        req.log.warn('credentails not complete');
-        res.status(400).send('name or passowrd not supplied');
-    } else if(mongoConnected) {
-        usersCollection.findOne({
-            name: req.body.name,
-        }).then((user) => {
-            req.log.info('user', user);
-            if(user) {
-                if(user.password == req.body.password) {
-                    res.json(user);
-                } else {
-                    res.status(404).send('incorrect password');
-                }
-            } else {
-                res.status(404).send('name not found');
-            }
-        }).catch((e) => {
-            req.log.error('ERROR', e);
-            res.status(500).send(e);
-        });
-    } else {
-        req.log.error('database not available');
-        res.status(500).send('database not available');
+    var body = req.body || {};
+    var name = typeof body.name === 'string' ? body.name.trim() : '';
+    var password = typeof body.password === 'string' ? body.password : '';
+
+    if (!name || !password) {
+        return res.status(400).send('Username and password are required');
     }
+
+    if (!mongoConnected) {
+        return res.status(500).send('database not available');
+    }
+
+    usersCollection.findOne(
+        { name: name },
+        { collation: { locale: 'en', strength: 2 } }
+    ).then((user) => {
+        if (!user) {
+            return res.status(401).send('Invalid username or password');
+        }
+
+        if (user.password !== password) {
+            return res.status(401).send('Invalid username or password');
+        }
+
+        req.log.info('login successful');
+
+        return res.json({
+            name: user.name,
+            email: user.email
+        });
+    }).catch((e) => {
+        req.log.error('Login error', e);
+        if (!res.headersSent) {
+            return res.status(500).send('Login failed. Please try again.');
+        }
+    });
 });
 
 // Registration endpoint
@@ -184,37 +186,36 @@ app.post('/register', (req, res) => {
     });
 });
 
+// Save order history
 app.post('/order/:id', (req, res) => {
-    req.log.info('order', req.body);
-    // only for registered users
-    if(mongoConnected) {
+    req.log.info('order request received');
+
+    if (mongoConnected) {
         usersCollection.findOne({
             name: req.params.id
         }).then((user) => {
-            if(user) {
-                // found user record
-                // get orders
+            if (user) {
                 ordersCollection.findOne({
                     name: req.params.id
                 }).then((history) => {
-                    if(history) {
+                    if (history) {
                         var list = history.history;
                         list.push(req.body);
+
                         ordersCollection.updateOne(
                             { name: req.params.id },
-                            { $set: { history: list }}
-                        ).then((r) => {
+                            { $set: { history: list } }
+                        ).then(() => {
                             res.send('OK');
                         }).catch((e) => {
                             req.log.error(e);
                             res.status(500).send(e);
                         });
                     } else {
-                        // no history
                         ordersCollection.insertOne({
                             name: req.params.id,
-                            history: [ req.body ]
-                        }).then((r) => {
+                            history: [req.body]
+                        }).then(() => {
                             res.send('OK');
                         }).catch((e) => {
                             req.log.error(e);
@@ -238,12 +239,13 @@ app.post('/order/:id', (req, res) => {
     }
 });
 
+// Get order history
 app.get('/history/:id', (req, res) => {
-    if(mongoConnected) {
+    if (mongoConnected) {
         ordersCollection.findOne({
             name: req.params.id
         }).then((history) => {
-            if(history) {
+            if (history) {
                 res.json(history);
             } else {
                 res.status(404).send('history not found');
@@ -266,6 +268,7 @@ var redisClient = redis.createClient({
 redisClient.on('error', (e) => {
     logger.error('Redis ERROR', e);
 });
+
 redisClient.on('ready', (r) => {
     logger.info('Redis READY', r);
 });
@@ -274,8 +277,9 @@ redisClient.on('ready', (r) => {
 function mongoConnect() {
     return new Promise((resolve, reject) => {
         var mongoURL = process.env.MONGO_URL || 'mongodb://mongodb:27017/users';
+
         mongoClient.connect(mongoURL, (error, client) => {
-            if(error) {
+            if (error) {
                 reject(error);
             } else {
                 db = client.db('users');
@@ -288,7 +292,7 @@ function mongoConnect() {
 }
 
 function mongoLoop() {
-    mongoConnect().then((r) => {
+    mongoConnect().then(() => {
         mongoConnected = true;
         logger.info('MongoDB connected');
     }).catch((e) => {
@@ -301,6 +305,7 @@ mongoLoop();
 
 // fire it up!
 const port = process.env.USER_SERVER_PORT || '8080';
+
 app.listen(port, () => {
     logger.info('Started on port', port);
 });
