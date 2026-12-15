@@ -520,19 +520,19 @@
             $scope.data.buttonDisabled = true;
             $scope.data.message = 'Processing your demo payment...';
 
+            // Demo checkout: clear this user's cart from Redis.
             $http({
-                url: '/api/payment/pay/' + $scope.data.uniqueid,
-                method: 'POST',
-                data: $scope.data.cart
+                url: '/api/cart/cart/' + encodeURIComponent($scope.data.uniqueid),
+                method: 'DELETE'
             }).then((res) => {
-                console.log('order', res.data);
+                console.log('Demo cart cleared:', res.data);
 
                 $scope.data.message =
-                    'Demo Payment Successful! Your order has been placed. Order ID: ' +
-                    res.data.orderid;
+                    'Demo Payment Successful! Thank you for your order.';
 
                 $scope.data.cart = {
                     total: 0,
+                    tax: 0,
                     items: []
                 };
 
@@ -543,8 +543,9 @@
                     $location.path('/');
                 }, 3000);
             }).catch((e) => {
-                console.log('ERROR', e);
-                $scope.data.message = 'ERROR placing order. Please try again.';
+                console.log('ERROR clearing cart', e);
+                $scope.data.message =
+                    'Demo checkout failed. Please try again.';
                 $scope.data.buttonDisabled = false;
             });
         };
