@@ -18,6 +18,8 @@ spec:
     metadata:
       labels:
         app: web
+      annotations:
+        deployment-version: "2026-12-15-auth-fix-1"  
 
     spec:
       containers:
