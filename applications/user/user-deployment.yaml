@@ -12,6 +12,8 @@ spec:
     metadata:
       labels:
         app: user
+      annotations:
+        deployment-version: "2026-12-15-login-fix-1"
     spec:
       containers:
         - name: user
