@@ -34,7 +34,7 @@ spec:
               value: "mysql"
 
             - name: CART_ENDPOINT
-              value: "cart"
+              value: "cart:8080"
 
           readinessProbe:
             httpGet:
