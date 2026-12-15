@@ -480,7 +480,7 @@
         $scope.data.registerPassword = '';
         $scope.data.registerPassword2 = '';
         $scope.data.message = '';
-        $scope.data.user = {};
+        $scope.data.user = angular.copy(currentUser.user || {});
         $scope.data.orderHistory = [];
 
         $scope.login = function() {
@@ -523,8 +523,9 @@
 
                 loadHistory(currentUser.user.name);
             }).catch((e) => {
-                console.log('ERROR', e);
-                $scope.data.message = 'ERROR ' + (e.data || 'Login failed');
+                console.log('Login failed:', e.status, e.data);
+                var message = angular.isString(e.data) ? e.data : '';
+                $scope.data.message = message || 'Login failed. Please check your username and password.';
                 $scope.data.loginPassword = '';
             });
         };
@@ -568,8 +569,9 @@
                 currentUser.saveUser($scope.data.user);
                 $scope.data.orderHistory = [];
             }).catch((e) => {
-                console.log('ERROR', e);
-                $scope.data.message = 'ERROR ' + (e.data || 'Registration failed');
+                console.log('Registration failed:', e.status, e.data);
+                var message = angular.isString(e.data) ? e.data : '';
+                $scope.data.message = message || 'Registration failed. Please try again.';
                 $scope.data.registerPassword = '';
                 $scope.data.registerPassword2 = '';
             });

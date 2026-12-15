@@ -144,40 +144,44 @@ app.post('/login', (req, res) => {
     }
 });
 
-// TODO - validate email address format
+// Registration endpoint
 app.post('/register', (req, res) => {
-    req.log.info('register', req.body);
-    if(req.body.name === undefined || req.body.password === undefined || req.body.email === undefined) {
-        req.log.warn('insufficient data');
-        res.status(400).send('insufficient data');
-    } else if(mongoConnected) {
-        // check if name already exists
-        usersCollection.findOne({name: req.body.name}).then((user) => {
-            if(user) {
-                req.log.warn('user already exists');
-                res.status(400).send('name already exists');
-            } else {
-                // create new user
-                usersCollection.insertOne({
-                    name: req.body.name,
-                    password: req.body.password,
-                    email: req.body.email
-                }).then((r) => {
-                    req.log.info('inserted', r.result);
-                    res.send('OK');
-                }).catch((e) => {
-                    req.log.error('ERROR', e);
-                    res.status(500).send(e);
-                });
-            }
-        }).catch((e) => {
-            req.log.error('ERROR', e);
-            res.status(500).send(e);
-        });
-    } else {
-        req.log.error('database not available');
-        res.status(500).send('database not available');
+    var body = req.body || {};
+    var name = typeof body.name === 'string' ? body.name.trim() : '';
+    var email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    var password = typeof body.password === 'string' ? body.password : '';
+
+    if (!name || !email || !password) {
+        return res.status(400).send('Name, email and password are required');
     }
+
+    if (!mongoConnected) {
+        return res.status(500).send('database not available');
+    }
+
+    usersCollection.findOne(
+        { name: name },
+        { collation: { locale: 'en', strength: 2 } }
+    ).then((user) => {
+        if (user) {
+            req.log.warn('registration rejected: username already exists');
+            return res.status(409).send('Username already exists. Please choose another username.');
+        }
+
+        return usersCollection.insertOne({
+            name: name,
+            password: password,
+            email: email
+        }).then(() => {
+            req.log.info('registration successful');
+            return res.send('OK');
+        });
+    }).catch((e) => {
+        req.log.error('Registration error', e);
+        if (!res.headersSent) {
+            return res.status(500).send('Registration failed. Please try again.');
+        }
+    });
 });
 
 app.post('/order/:id', (req, res) => {
