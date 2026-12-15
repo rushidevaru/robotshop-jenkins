@@ -1,3 +1,4 @@
+
 (function(angular) {
     'use strict';
 
@@ -437,8 +438,7 @@
         buildauto();
     });
 
-    // Demo checkout: display a simulated success message and return to homepage.
-    robotshop.controller('paymentform', function($scope, $location, $timeout, currentUser) {
+    robotshop.controller('paymentform', function($scope, $http, currentUser) {
         $scope.data = {};
         $scope.data.message = ' ';
         $scope.data.buttonDisabled = false;
@@ -447,25 +447,25 @@
         $scope.data.cart = currentUser.cart;
 
         $scope.pay = function() {
-            if($scope.data.buttonDisabled) {
-                return;
-            }
-
             $scope.data.buttonDisabled = true;
-            $scope.data.message = 'Order placed successfully! Thank you for shopping with RobotShop.';
-            $scope.data.cont = true;
-
-            // Clear the frontend cart for this demo session.
-            $scope.data.cart = {
-                total: 0,
-                items: []
-            };
-            currentUser.cart = $scope.data.cart;
-
-            // Redirect to the homepage after 3 seconds.
-            $timeout(function() {
-                $location.path('/');
-            }, 3000);
+            $http({
+                url: '/api/payment/pay/' + $scope.data.uniqueid,
+                method: 'POST',
+                data: $scope.data.cart
+            }).then((res) => {
+                console.log('order', res.data);
+                $scope.data.message = 'Order placed ' + res.data.orderid;
+                $scope.data.cart = {
+                    total: 0,
+                    items: []
+                };
+                currentUser.cart = $scope.data.cart;
+                $scope.data.cont = true;
+            }).catch((e) => {
+                console.log('ERROR', e);
+                $scope.data.message = 'ERROR placing order';
+                $scope.data.buttonDisabled = false;
+            });
         };
 
         console.log('paymentform init');
