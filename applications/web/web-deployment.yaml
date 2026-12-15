@@ -23,7 +23,7 @@ spec:
       containers:
         - name: web
           image: rushikesh6022/robotshop-web:1.0.0
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
 
           ports:
             - containerPort: 8080
