@@ -16,7 +16,7 @@ spec:
       containers:
         - name: user
           image: rushikesh6022/robotshop-user:1.0.0
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
 
           ports:
             - name: http
