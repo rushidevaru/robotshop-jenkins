@@ -504,7 +504,7 @@
         buildauto();
     });
 
-    robotshop.controller('paymentform', function($scope, $http, currentUser) {
+    robotshop.controller('paymentform', function($scope, $http, $timeout, $location, currentUser) {
         $scope.data = {};
         $scope.data.message = ' ';
         $scope.data.buttonDisabled = false;
@@ -513,7 +513,12 @@
         $scope.data.cart = currentUser.cart;
 
         $scope.pay = function() {
+            if($scope.data.buttonDisabled) {
+                return;
+            }
+
             $scope.data.buttonDisabled = true;
+            $scope.data.message = 'Processing your demo payment...';
 
             $http({
                 url: '/api/payment/pay/' + $scope.data.uniqueid,
@@ -522,7 +527,10 @@
             }).then((res) => {
                 console.log('order', res.data);
 
-                $scope.data.message = 'Order placed ' + res.data.orderid;
+                $scope.data.message =
+                    'Demo Payment Successful! Your order has been placed. Order ID: ' +
+                    res.data.orderid;
+
                 $scope.data.cart = {
                     total: 0,
                     items: []
@@ -530,9 +538,13 @@
 
                 currentUser.cart = $scope.data.cart;
                 $scope.data.cont = true;
+
+                $timeout(function() {
+                    $location.path('/');
+                }, 3000);
             }).catch((e) => {
                 console.log('ERROR', e);
-                $scope.data.message = 'ERROR placing order';
+                $scope.data.message = 'ERROR placing order. Please try again.';
                 $scope.data.buttonDisabled = false;
             });
         };
