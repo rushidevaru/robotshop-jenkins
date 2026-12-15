@@ -1,10 +1,9 @@
-
 (function(angular) {
     'use strict';
 
     var robotshop = angular.module('robotshop', ['ngRoute']);
 
-    // Share user between controllers and restore the demo profile after refresh.
+    // Share user between controllers and restore the profile after refresh.
     robotshop.factory('currentUser', function() {
         var savedUser = {};
 
@@ -27,9 +26,22 @@
                 name: user.name,
                 email: user.email
             };
+
             data.uniqueid = user.name;
 
             localStorage.setItem('robotshopUser', JSON.stringify(data.user));
+        };
+
+        // Clear the login session without deleting the user's saved cart.
+        data.logout = function() {
+            localStorage.removeItem('robotshopUser');
+
+            data.user = {};
+            data.uniqueid = '';
+
+            data.cart = {
+                total: 0
+            };
         };
 
         return data;
@@ -79,6 +91,26 @@
 
     robotshop.controller('shopform', function($scope, $http, $location, currentUser) {
         $scope.data = {};
+        $scope.currentUser = currentUser;
+
+        $scope.logout = function() {
+            currentUser.logout();
+
+            $scope.data.cart = currentUser.cart;
+            $scope.data.uniqueid = '';
+
+            // Navigate to the login page after logout.
+            $location.path('/login');
+
+            // Generate a new anonymous ID for the guest session.
+            getUniqueid().then((id) => {
+                currentUser.uniqueid = id;
+                $scope.data.uniqueid = id;
+                $scope.$applyAsync();
+            }).catch((e) => {
+                console.log('Unable to generate guest ID:', e);
+            });
+        };
 
         $scope.data.uniqueid = 'foo';
         $scope.data.categories = [];
@@ -141,6 +173,7 @@
 
         if(!currentUser.uniqueid) {
             console.log('generating uniqueid');
+
             getUniqueid().then((id) => {
                 $scope.data.uniqueid = id;
                 currentUser.uniqueid = id;
@@ -164,9 +197,17 @@
                 $scope.data.uniqueid = currentUser.uniqueid;
 
                 if(typeof ineum !== 'undefined') {
-                    if(!currentUser.uniqueid.startsWith('anonymous')) {
+                    if(currentUser.uniqueid &&
+                       !currentUser.uniqueid.startsWith('anonymous') &&
+                       currentUser.user.name) {
                         console.log('Setting user details', currentUser);
-                        ineum('user', currentUser.uniqueid, currentUser.user.name, currentUser.user.email);
+
+                        ineum(
+                            'user',
+                            currentUser.uniqueid,
+                            currentUser.user.name,
+                            currentUser.user.email
+                        );
                     }
                 }
             }
@@ -213,8 +254,11 @@
         $scope.data.quantity = 1;
 
         $scope.addToCart = function() {
-            var url = '/api/cart/add/' + currentUser.uniqueid + '/' + $scope.data.product.sku + '/' + $scope.data.quantity;
+            var url = '/api/cart/add/' + currentUser.uniqueid + '/' +
+                $scope.data.product.sku + '/' + $scope.data.quantity;
+
             console.log('addToCart', url);
+
             $http({
                 url: url,
                 method: 'GET'
@@ -232,7 +276,10 @@
 
         $scope.rateProduct = function(score) {
             console.log('rate product', $scope.data.product.sku, score);
-            var url = '/api/ratings/api/rate/' + $scope.data.product.sku + '/' + score;
+
+            var url = '/api/ratings/api/rate/' +
+                $scope.data.product.sku + '/' + score;
+
             $http({
                 url: url,
                 method: 'PUT'
@@ -247,7 +294,9 @@
 
         $scope.glowstan = function(vote, val) {
             console.log('glowstan', vote);
+
             var idx = vote;
+
             while(idx > 0) {
                 document.getElementById('vote-' + idx).style.opacity = val;
                 idx--;
@@ -297,7 +346,9 @@
 
         $scope.change = function(sku, qty) {
             var url = '/api/cart/update/' + $scope.data.uniqueid + '/' + sku + '/' + qty;
+
             console.log('change', url);
+
             $http({
                 url: url,
                 method: 'GET'
@@ -351,13 +402,15 @@
 
         $scope.calcShipping = function() {
             console.log('calc uuid', uuid);
+
             $http({
                 url: '/api/shipping/calc/' + uuid,
                 method: 'GET'
             }).then((res) => {
                 console.log('shipping data', res.data);
                 $scope.data.shipping = res.data;
-                $scope.data.shipping.location = $scope.data.selectedCountry.name + ' ' + autoLocation;
+                $scope.data.shipping.location =
+                    $scope.data.selectedCountry.name + ' ' + autoLocation;
             }).catch((e) => {
                 console.log('ERROR', e);
             });
@@ -365,6 +418,7 @@
 
         $scope.confirmShipping = function() {
             console.log('shipping confirmed');
+
             $http({
                 url: '/api/shipping/confirm/' + currentUser.uniqueid,
                 method: 'POST',
@@ -380,9 +434,11 @@
 
         $scope.countryChanged = function() {
             console.log('selected', $scope.data.selectedCountry);
+
             if($scope.data.selectedCountry) {
                 $scope.data.disableCity = false;
             }
+
             $scope.data.selectedLocation = '';
             $scope.data.disableCalc = true;
             $scope.data.shipping = '';
@@ -405,11 +461,14 @@
         function buildauto() {
             autoLocation = new autoComplete({
                 selector: 'input[id=location]',
+
                 source: (term, suggest) => {
                     console.log('autocomplete', term);
                     $scope.data.disableCalc = true;
+
                     $http({
-                        url: '/api/shipping/match/' + $scope.data.selectedCountry.code + '/' + term,
+                        url: '/api/shipping/match/' +
+                            $scope.data.selectedCountry.code + '/' + term,
                         method: 'GET'
                     }).then((res) => {
                         console.log('suggest', res.data);
@@ -418,14 +477,21 @@
                         console.log('ERROR', e);
                     });
                 },
+
                 renderItem: (item, search) => {
                     console.log('render', item, search);
-                    return '<div class="autocomplete-suggestion" loc-uuid="' + item.uuid + '" data-val="' + item.name + '">' + item.name + '</div>';
+
+                    return '<div class="autocomplete-suggestion" loc-uuid="' +
+                        item.uuid + '" data-val="' + item.name + '">' +
+                        item.name + '</div>';
                 },
+
                 onSelect: (e, term, item) => {
                     console.log('select', term, item);
+
                     uuid = item.getAttribute('loc-uuid');
                     autoLocation = item.getAttribute('data-val');
+
                     $scope.data.disableCalc = false;
                     $scope.data.shipping = '';
                     $scope.$apply();
@@ -448,17 +514,20 @@
 
         $scope.pay = function() {
             $scope.data.buttonDisabled = true;
+
             $http({
                 url: '/api/payment/pay/' + $scope.data.uniqueid,
                 method: 'POST',
                 data: $scope.data.cart
             }).then((res) => {
                 console.log('order', res.data);
+
                 $scope.data.message = 'Order placed ' + res.data.orderid;
                 $scope.data.cart = {
                     total: 0,
                     items: []
                 };
+
                 currentUser.cart = $scope.data.cart;
                 $scope.data.cont = true;
             }).catch((e) => {
@@ -524,8 +593,12 @@
                 loadHistory(currentUser.user.name);
             }).catch((e) => {
                 console.log('Login failed:', e.status, e.data);
+
                 var message = angular.isString(e.data) ? e.data : '';
-                $scope.data.message = message || 'Login failed. Please check your username and password.';
+
+                $scope.data.message = message ||
+                    'Login failed. Please check your username and password.';
+
                 $scope.data.loginPassword = '';
             });
         };
@@ -566,12 +639,17 @@
 
                 $scope.data.registerPassword = '';
                 $scope.data.registerPassword2 = '';
+
                 currentUser.saveUser($scope.data.user);
                 $scope.data.orderHistory = [];
             }).catch((e) => {
                 console.log('Registration failed:', e.status, e.data);
+
                 var message = angular.isString(e.data) ? e.data : '';
-                $scope.data.message = message || 'Registration failed. Please try again.';
+
+                $scope.data.message = message ||
+                    'Registration failed. Please try again.';
+
                 $scope.data.registerPassword = '';
                 $scope.data.registerPassword2 = '';
             });

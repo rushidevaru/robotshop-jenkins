@@ -16,9 +16,11 @@
 <body ng-app="robotshop">
 <div ng-controller="shopform">
     <h1><a href="/">Stan's Robot Shop</a></h1>
+
     <span id="stan">
         <img src="/media/stan.png"/>
     </span>
+
     <span id="search">
         <form>
             <input type="text" size="20" ng-model="data.searchText"/>
@@ -29,21 +31,41 @@
     <div class="row">
         <!-- left nav -->
         <div class="nav column">
-            <h3><a href="login">Login / Register</a></h3>
+
+            <!-- Show Login/Register only when logged out -->
+            <h3 ng-if="!currentUser.user.name">
+                <a href="login">Login / Register</a>
+            </h3>
+
+            <!-- Show username and Logout when logged in -->
+            <div ng-if="currentUser.user.name">
+                <h3>Welcome, {{ currentUser.user.name }}</h3>
+                <button type="button" ng-click="logout()">Logout</button>
+            </div>
+
             <h3><a href="cart">Cart</a></h3>
+
             <div ng-if="data.cart.total == 0" class="carttotal">
                 Empty
             </div>
+
             <div ng-if="data.cart.total != 0" class="carttotal">
                 &euro;{{ data.cart.total.toFixed(2) }}
             </div>
+
             <h3>Categories</h3>
+
             <ul class="products">
                 <li ng-repeat="cat in data.categories">
-                    <span ng-click="getProducts(cat);" class="category">{{ cat }}</span>
+                    <span ng-click="getProducts(cat);" class="category">
+                        {{ cat }}
+                    </span>
+
                     <ul ng-if="data.products[cat]">
                         <li ng-repeat="prod in data.products[cat]">
-                            <a class="product" href="product/{{ prod.sku }}">{{ prod.name }}</a>
+                            <a class="product" href="product/{{ prod.sku }}">
+                                {{ prod.name }}
+                            </a>
                         </li>
                     </ul>
                 </li>
@@ -67,8 +89,11 @@
 <script src="https://ajax.googleapis.com/ajax/libs/angularjs/1.6.7/angular-route.js"></script>
 <script src="/js/auto-complete.js"></script>
 <script src="/js/controller.js"></script>
+
 <script type="text/javascript">
-    angular.element(document.getElementsByTagName('head')).append(angular.element('<base href="' + window.location.pathname + '" />'));
+    angular.element(document.getElementsByTagName('head')).append(
+        angular.element('<base href="' + window.location.pathname + '" />')
+    );
 </script>
 
 </body>
