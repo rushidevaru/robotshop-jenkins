@@ -1,16 +1,35 @@
+
 (function(angular) {
     'use strict';
 
-    var robotshop = angular.module('robotshop', ['ngRoute'])
+    var robotshop = angular.module('robotshop', ['ngRoute']);
 
-    // Share user between controllers
+    // Share user between controllers and restore the demo profile after refresh.
     robotshop.factory('currentUser', function() {
+        var savedUser = {};
+
+        try {
+            savedUser = JSON.parse(localStorage.getItem('robotshopUser') || '{}');
+        } catch (e) {
+            savedUser = {};
+        }
+
         var data = {
-            uniqueid: '',
-            user: {},
+            uniqueid: savedUser.name || '',
+            user: savedUser.name ? savedUser : {},
             cart: {
                 total: 0
             }
+        };
+
+        data.saveUser = function(user) {
+            data.user = {
+                name: user.name,
+                email: user.email
+            };
+            data.uniqueid = user.name;
+
+            localStorage.setItem('robotshopUser', JSON.stringify(data.user));
         };
 
         return data;
@@ -42,23 +61,17 @@
             redirectTo: '/'
         });
 
-        // needed for URL rewrite hash
         $locationProvider.html5Mode(true);
     }]);
 
-    // clear template fragment cache, development
-    // TODO - disable this later
     robotshop.run(function($rootScope, $templateCache) {
         $rootScope.$on('$viewContentLoaded', function() {
             console.log('>>> clearing cache');
             $templateCache.removeAll();
         });
 
-        // Instana EUM
-        // may not be loaded so check for ineum object
         $rootScope.$on('$routeChangeSuccess', (event, next, current) => {
             if(typeof ineum !== 'undefined') {
-                //console.log('route change', event, next, current);
                 ineum('page', next.loadedTemplateUrl);
             }
         });
@@ -71,7 +84,6 @@
         $scope.data.categories = [];
         $scope.data.products = {};
         $scope.data.searchText = '';
-        // empty cart
         $scope.data.cart = {
             total: 0
         };
@@ -110,47 +122,49 @@
             });
         }
 
-        // unique id for cart etc
         function getUniqueid() {
             return new Promise((resolve, reject) => {
-            $http({
-                url: '/api/user/uniqueid',
-                method: 'GET'
-            }).then((res) => {
-                resolve(res.data.uuid);
-            }).catch((e) => {
-                console.log('ERROR', e);
-                reject(e);
+                $http({
+                    url: '/api/user/uniqueid',
+                    method: 'GET'
+                }).then((res) => {
+                    resolve(res.data.uuid);
+                }).catch((e) => {
+                    console.log('ERROR', e);
+                    reject(e);
+                });
             });
-        });
         }
 
-        // init
         console.log('shopform starting...');
         getCategories();
+
         if(!currentUser.uniqueid) {
             console.log('generating uniqueid');
             getUniqueid().then((id) => {
                 $scope.data.uniqueid = id;
                 currentUser.uniqueid = id;
-                // update metadata
+
                 if(typeof ineum !== 'undefined') {
                     ineum('user', id);
                     ineum('meta', 'environment', 'production');
                     ineum('meta', 'variant', 'normal price');
                 }
-
             }).catch((e) => {
                 console.log('ERROR', e);
             });
+        } else {
+            $scope.data.uniqueid = currentUser.uniqueid;
         }
-        
-        // watch for login
-        $scope.$watch(() => { return currentUser.uniqueid; }, (newVal, oldVal) => {
+
+        $scope.$watch(() => {
+            return currentUser.uniqueid;
+        }, (newVal, oldVal) => {
             if(newVal !== oldVal) {
                 $scope.data.uniqueid = currentUser.uniqueid;
+
                 if(typeof ineum !== 'undefined') {
-                    if(! currentUser.uniqueid.startsWith('anonymous')) {
+                    if(!currentUser.uniqueid.startsWith('anonymous')) {
                         console.log('Setting user details', currentUser);
                         ineum('user', currentUser.uniqueid, currentUser.user.name, currentUser.user.email);
                     }
@@ -158,8 +172,9 @@
             }
         });
 
-        // watch for cart changes
-        $scope.$watch(() => { return currentUser.cart.total; }, (newVal, oldVal) => {
+        $scope.$watch(() => {
+            return currentUser.cart.total;
+        }, (newVal, oldVal) => {
             if(newVal !== oldVal) {
                 $scope.data.cart = currentUser.cart;
             }
@@ -229,7 +244,7 @@
                 console.log('ERROR', e);
             });
         };
-        
+
         $scope.glowstan = function(vote, val) {
             console.log('glowstan', vote);
             var idx = vote;
@@ -265,7 +280,7 @@
             console.log('clear message');
             $scope.data.message = ' ';
         }
-        
+
         loadProduct($routeParams.sku);
         loadRating($routeParams.sku);
     });
@@ -279,9 +294,8 @@
         $scope.buy = function() {
             $location.url('/shipping');
         };
-        
+
         $scope.change = function(sku, qty) {
-            // update the cart
             var url = '/api/cart/update/' + $scope.data.uniqueid + '/' + sku + '/' + qty;
             console.log('change', url);
             $http({
@@ -301,8 +315,9 @@
                 method: 'GET'
             }).then((res) => {
                 var cart = res.data;
-                // remove shipping - last item in cart
-                if(cart.items[cart.items.length - 1].sku == 'SHIP') {
+
+                if(cart.items && cart.items.length > 0 &&
+                   cart.items[cart.items.length - 1].sku == 'SHIP') {
                     $http({
                         url: '/api/cart/update/' + id + '/SHIP/0',
                         method: 'GET'
@@ -314,6 +329,7 @@
                     });
                 } else {
                     $scope.data.cart = cart;
+                    currentUser.cart = cart;
                 }
             }).catch((e) => {
                 console.log('ERROR', e);
@@ -354,9 +370,7 @@
                 method: 'POST',
                 data: $scope.data.shipping
             }).then((res) => {
-                // go to final confirmation
                 console.log('confirm cart', res.data);
-                // save new cart
                 currentUser.cart = res.data;
                 $location.url('/payment');
             }).catch((e) => {
@@ -374,7 +388,6 @@
             $scope.data.shipping = '';
         };
 
-        // auto-complete
         var autoLocation;
         var uuid;
 
@@ -388,7 +401,7 @@
                 console.log('ERROR', e);
             });
         }
-        
+
         function buildauto() {
             autoLocation = new autoComplete({
                 selector: 'input[id=location]',
@@ -415,7 +428,6 @@
                     autoLocation = item.getAttribute('data-val');
                     $scope.data.disableCalc = false;
                     $scope.data.shipping = '';
-                    // synchronise angular
                     $scope.$apply();
                 }
             });
@@ -443,7 +455,6 @@
             }).then((res) => {
                 console.log('order', res.data);
                 $scope.data.message = 'Order placed ' + res.data.orderid;
-                // clear down cart
                 $scope.data.cart = {
                     total: 0,
                     items: []
@@ -462,97 +473,129 @@
 
     robotshop.controller('loginform', function($scope, $http, currentUser) {
         $scope.data = {};
-        $scope.data.name = '';
-        $scope.data.email = '';
-        $scope.data.password = '';
-        $scope.data.password2 = '';
+        $scope.data.loginName = '';
+        $scope.data.loginPassword = '';
+        $scope.data.registerName = '';
+        $scope.data.registerEmail = '';
+        $scope.data.registerPassword = '';
+        $scope.data.registerPassword2 = '';
         $scope.data.message = '';
         $scope.data.user = {};
+        $scope.data.orderHistory = [];
 
         $scope.login = function() {
             $scope.data.message = '';
+
+            var loginName = ($scope.data.loginName || '').trim();
+            var loginPassword = $scope.data.loginPassword || '';
+
+            if(!loginName || !loginPassword) {
+                $scope.data.message = 'Please enter your name and password';
+                return;
+            }
+
             $http({
                 url: '/api/user/login',
                 method: 'POST',
                 data: {
-                    name: $scope.data.name,
-                    password: $scope.data.password
+                    name: loginName,
+                    password: loginPassword
                 }
             }).then((res) => {
                 var oldId = currentUser.uniqueid;
-                $scope.data.user = res.data;
-                $scope.data.user.password = '';
-                $scope.data.password = $scope.data.password2 = '';
-                currentUser.user = $scope.data.user;
-                currentUser.uniqueid = $scope.data.user.name;
-                // login OK move cart across
+
+                $scope.data.user = {
+                    name: res.data.name,
+                    email: res.data.email
+                };
+
+                $scope.data.loginPassword = '';
+                currentUser.saveUser($scope.data.user);
+
                 $http({
                     url: '/api/cart/rename/' + oldId + '/' + $scope.data.user.name,
                     method: 'GET'
                 }).then((res) => {
                     console.log('cart moved OK');
                 }).catch((e) => {
-                    // 404 is OK as cart might not exist yet
-                    console.log('ERROR', e);
+                    console.log('Cart rename response:', e.status);
                 });
+
                 loadHistory(currentUser.user.name);
             }).catch((e) => {
                 console.log('ERROR', e);
-                $scope.data.message = 'ERROR ' + e.data;
-                $scope.data.password = '';
+                $scope.data.message = 'ERROR ' + (e.data || 'Login failed');
+                $scope.data.loginPassword = '';
             });
         };
 
         $scope.register = function() {
             $scope.data.message = '';
-            $scope.data.name = $scope.data.name.trim();
-            $scope.data.email = $scope.data.email.trim();
-            $scope.data.password = $scope.data.password.trim();
-            $scope.data.password2 = $scope.data.password2.trim();
-            // all fields complete
-            if($scope.data.name && $scope.data.email && $scope.data.password && $scope.data.password2) {
-                if($scope.data.password !== $scope.data.password2) {
-                    $scope.data.message = 'Passwords do not match';
-                    $scope.data.password = $scope.data.password2 = '';
-                    return;
-                }
+
+            var name = ($scope.data.registerName || '').trim();
+            var email = ($scope.data.registerEmail || '').trim();
+            var password = ($scope.data.registerPassword || '').trim();
+            var password2 = ($scope.data.registerPassword2 || '').trim();
+
+            if(!name || !email || !password || !password2) {
+                $scope.data.message = 'Please fill in all registration fields';
+                return;
             }
+
+            if(password !== password2) {
+                $scope.data.message = 'Passwords do not match';
+                $scope.data.registerPassword = '';
+                $scope.data.registerPassword2 = '';
+                return;
+            }
+
             $http({
                 url: '/api/user/register',
                 method: 'POST',
                 data: {
-                    name: $scope.data.name,
-                    email: $scope.data.email,
-                    password: $scope.data.password
+                    name: name,
+                    email: email,
+                    password: password
                 }
             }).then((res) => {
                 $scope.data.user = {
-                    name: $scope.data.name,
-                    email: $scope.data.email
+                    name: name,
+                    email: email
                 };
-                $scope.data.password = $scope.data.password2 = '';
-                currentUser.user = $scope.data.user;
-                currentUser.uniqueid = $scope.data.user.name;
+
+                $scope.data.registerPassword = '';
+                $scope.data.registerPassword2 = '';
+                currentUser.saveUser($scope.data.user);
+                $scope.data.orderHistory = [];
             }).catch((e) => {
                 console.log('ERROR', e);
-                $scope.data.message = 'ERROR ' + e.data;
-                $scope.data.password = $scope.data.password2 = '';
+                $scope.data.message = 'ERROR ' + (e.data || 'Registration failed');
+                $scope.data.registerPassword = '';
+                $scope.data.registerPassword2 = '';
             });
         };
 
         function loadHistory(id) {
+            $scope.data.orderHistory = [];
+
             $http({
-                url: '/api/user/history/' + id,
+                url: '/api/user/history/' + encodeURIComponent(id),
                 method: 'GET'
             }).then((res) => {
-                console.log('history', res.data);
-                $scope.data.orderHistory = res.data.history;
+                $scope.data.orderHistory = res.data.history || [];
             }).catch((e) => {
-                console.log('ERROR', e);
+                if(e.status === 404) {
+                    $scope.data.orderHistory = [];
+                    console.log('No previous orders found');
+                } else {
+                    console.log('ERROR loading order history', e);
+                    $scope.data.message = 'Unable to load order history';
+                }
             });
         }
 
         console.log('loginform init');
+
         if(!angular.equals(currentUser.user, {})) {
             $scope.data.user = currentUser.user;
             loadHistory(currentUser.user.name);
