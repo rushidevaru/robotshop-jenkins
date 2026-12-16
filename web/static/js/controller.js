@@ -504,7 +504,7 @@
         buildauto();
     });
 
-    robotshop.controller('paymentform', function($scope, $http, $timeout, $location, currentUser) {
+    robotshop.controller('paymentform', function($scope, currentUser) {
         $scope.data = {};
         $scope.data.message = ' ';
         $scope.data.buttonDisabled = false;
@@ -513,41 +513,14 @@
         $scope.data.cart = currentUser.cart;
 
         $scope.pay = function() {
-            if($scope.data.buttonDisabled) {
+            if ($scope.data.buttonDisabled) {
                 return;
             }
 
             $scope.data.buttonDisabled = true;
-            $scope.data.message = 'Processing your demo payment...';
+            $scope.data.message = 'Order Placed Successfully!';
 
-            // Demo checkout: clear this user's cart from Redis.
-            $http({
-                url: '/api/cart/cart/' + encodeURIComponent($scope.data.uniqueid),
-                method: 'DELETE'
-            }).then((res) => {
-                console.log('Demo cart cleared:', res.data);
-
-                $scope.data.message =
-                    'Demo Payment Successful! Thank you for your order.';
-
-                $scope.data.cart = {
-                    total: 0,
-                    tax: 0,
-                    items: []
-                };
-
-                currentUser.cart = $scope.data.cart;
-                $scope.data.cont = true;
-
-                $timeout(function() {
-                    $location.path('/');
-                }, 3000);
-            }).catch((e) => {
-                console.log('ERROR clearing cart', e);
-                $scope.data.message =
-                    'Demo checkout failed. Please try again.';
-                $scope.data.buttonDisabled = false;
-            });
+            console.log('Demo order placed');
         };
 
         console.log('paymentform init');

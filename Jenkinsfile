@@ -83,6 +83,9 @@ pipeline {
                         echo "Deploying RobotShop applications..."
                         kubectl --kubeconfig="$KUBECONFIG" apply -R -f applications/
 
+                        echo "Restarting web deployment to load the updated image..."
+                        kubectl --kubeconfig="$KUBECONFIG" rollout restart deployment/web -n robotshop
+
                         echo "Kubernetes manifests applied successfully."
                     '''
                 }
